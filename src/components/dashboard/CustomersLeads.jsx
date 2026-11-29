@@ -406,6 +406,7 @@ export default function CustomersLeads({ user, setCurrentView, apiUrl, authFetch
   const [conversationMessages, setConversationMessages] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [conversationSearch, setConversationSearch] = useState('');
+  const [smsFilter, setSmsFilter] = useState('all'); // 'all' | 'lead_replied'
   const [conversationType, setConversationType] = useState('chat'); // 'chat' | 'sms' | 'review'
   const [reviewConvos, setReviewConvos] = useState([]);
   const [loadingReviewConvos, setLoadingReviewConvos] = useState(false);
@@ -2832,6 +2833,20 @@ export default function CustomersLeads({ user, setCurrentView, apiUrl, authFetch
               </div>
             </div>
 
+            {conversationType === 'sms' && (
+              <div className="px-4 py-3 border-b border-gray-200">
+                <select
+                  value={smsFilter}
+                  onChange={(e) => setSmsFilter(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  aria-label="Filter SMS conversations"
+                >
+                  <option value="all">All conversations · most recent</option>
+                  <option value="lead_replied">Replied to Lead Agent · most recent reply</option>
+                </select>
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto">
               {conversationType === 'chat' ? (
                 loadingConversations ? (
@@ -2887,7 +2902,11 @@ export default function CustomersLeads({ user, setCurrentView, apiUrl, authFetch
                     <p className="text-gray-400 text-xs mt-1">Lead SMS conversations will appear here once your agent sends messages</p>
                   </div>
                 ) : (
-                  smsLeads
+                  [...smsLeads]
+                    .filter(l => smsFilter !== 'lead_replied' || l.lead_reply_count > 0)
+                    .sort((a, b) => smsFilter === 'lead_replied'
+                      ? parseTS(b.last_lead_reply_at) - parseTS(a.last_lead_reply_at)
+                      : 0)
                     .filter(l => !conversationSearch || (l.name || '').toLowerCase().includes(conversationSearch.toLowerCase()) || (l.last_message || '').toLowerCase().includes(conversationSearch.toLowerCase()))
                     .map(lead => (
                     <button
