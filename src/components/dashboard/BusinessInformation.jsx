@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { DashboardAccessSection, SafetyAndRecovery } from './StaffAccess';
 import { Clock, Save, Phone, Mail, MapPin, Navigation, Plus, X, Briefcase, Users, Edit, Upload, Send, ShieldOff, Smartphone, MessageSquare, Shield, Trash2, FolderOpen, Link, Timer, GripVertical, Calendar, ToggleLeft, ToggleRight, CheckCircle, AlertCircle, ChevronRight, RotateCcw, Archive } from 'lucide-react';
 import { FileSpreadsheet, FileText, Star } from 'lucide-react';
 import GoogleDriveTab from './GoogleDriveTab';
@@ -3591,6 +3592,10 @@ export default function BusinessInformation({
               ))}
             </div>
           )}
+
+          {/* Desktop-dashboard logins for team members, plus the undo/audit/backup tools that make sharing the dashboard safe */}
+          <DashboardAccessSection employees={employees} apiUrl={apiUrl} authFetch={authFetch} />
+          <SafetyAndRecovery apiUrl={apiUrl} authFetch={authFetch} />
 
           {/* Archived (removed) team members — kept so their hours stay accessible */}
           <div className="mt-6 border-t border-gray-200 pt-4">

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { can, canOnBooking, isStaffUser } from '../../utils/staffAccess';
 import {
   User,
   Phone,
@@ -64,6 +65,10 @@ const processorLabels = {
 };
 
 export default function BookingCalendar({ apiUrl, user, services, employees, authFetch, bookingPrefill, onBookingPrefillConsumed }) {
+  // Team-member permissions. These only hide buttons; the server refuses the request anyway.
+  const canCreate = can(user, 'booking-calendar.create');
+  const canEditB = (b) => canOnBooking(user, 'edit', b);
+  const canDeleteB = (b) => canOnBooking(user, 'delete', b);
   const formatTime = (time24) => {
     if (!time24) return '';
     const [hours, minutes] = time24.split(':').map(Number);
@@ -410,6 +415,8 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
   }, []);
 
   const handleCompleteBooking = async (bookingId) => {
+    const target = allBookings.find(b => b.id === bookingId);
+    if (target && !canEditB(target)) { showToast('You can only change bookings you created.', 'error'); return; }
     if (!confirm('Mark this booking as completed? This will trigger automated review requests.')) return;
     try {
       const response = await authFetch(`${apiUrl}/api/bookings/${bookingId}/complete`, {
@@ -570,7 +577,9 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
   };
 
   const deleteBooking = async (bookingId) => {
-    if (!confirm('Are you sure you want to delete this booking? This cannot be undone.')) return;
+    const target = allBookings.find(b => b.id === bookingId);
+    if (target && !canDeleteB(target)) { showToast('You can only delete bookings you created.', 'error'); return; }
+    if (!confirm('Delete this booking? The owner can restore it from the recycle bin if this was a mistake.')) return;
     try {
       const response = await authFetch(`${apiUrl}/api/bookings/${bookingId}`, { method: 'DELETE' });
       if (response.ok) {
@@ -910,6 +919,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
           </button>
           {!compact && (
             <>
+              {canEditB(booking) && (
               <button
                 type="button"
                 onClick={() => {
@@ -950,6 +960,8 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
               >
                 Edit
               </button>
+              )}
+              {canEditB(booking) && (
               <button
                 type="button"
                 onClick={() => handleCompleteBooking(booking.id)}
@@ -962,6 +974,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
               >
                 {booking.status === 'completed' ? '✓' : 'Done'}
               </button>
+              )}
             </>
           )}
         </div>
@@ -1158,6 +1171,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                 </button>
               ))}
             </div>
+            {canCreate && (
             <button
               type="button"
               onClick={() => { setBookingFormSnapshot(JSON.stringify(newBooking)); setShowCreateBookingModal(true); }}
@@ -1166,6 +1180,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
               <Plus className="w-4 h-4" />
               Booking
             </button>
+            )}
           </div>
         </div>
 
@@ -1307,6 +1322,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
           </div>
 
           <div className="flex items-center gap-3">
+            {canCreate && (
             <button
               type="button"
               onClick={() => {
@@ -1318,6 +1334,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
               <Plus className="w-5 h-5" />
               Create Booking
             </button>
+            )}
           </div>
         </div>
 
@@ -1694,7 +1711,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
-                {selectedBooking.status !== 'completed' && (
+                {selectedBooking.status !== 'completed' && canEditB(selectedBooking) && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -1707,6 +1724,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                     Mark Complete
                   </button>
                 )}
+                {canEditB(selectedBooking) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1745,7 +1763,8 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                   <Edit2 className="w-4 h-4" />
                   Edit
                 </button>
-                {selectedBooking.customer_email && (
+                )}
+                {selectedBooking.customer_email && canEditB(selectedBooking) && (
                   <button
                     type="button"
                     onClick={() => sendCardOnFileLink(selectedBooking.id)}
@@ -1760,7 +1779,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                     unless a draft-capable processor is connected; Clover-only users
                     get an explanation instead, since Clover has no invoicing API.
                     The result banner renders below the action row. */}
-                {draftTargets.capable.length > 0 ? (
+                {!isStaffUser(user) && draftTargets.capable.length > 0 ? (
                   <div className="relative inline-flex">
                     <button
                       type="button"
@@ -1797,6 +1816,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                     Connect Square, Stripe, PayPal or QuickBooks in Payment Settings.
                   </span>
                 )}
+                {canDeleteB(selectedBooking) && (
                 <button
                   type="button"
                   onClick={() => deleteBooking(selectedBooking.id)}
@@ -1805,6 +1825,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                   <Trash2 className="w-4 h-4" />
                   Delete
                 </button>
+                )}
               </div>
               {/* Where the draft actually went. Rendered as a real link rather than
                   auto-opening a tab, which browsers block after an async call. */}
@@ -1845,6 +1866,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
               <div className="flex items-center gap-3">
                 <select
                   value={selectedBooking.status}
+                  disabled={!canEditB(selectedBooking)}
                   onChange={async (e) => {
                     const newStatus = e.target.value;
                     try {
@@ -2400,7 +2422,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                 </div>
               </div>
 
-              {!isEditingBooking && (
+              {!isEditingBooking && !isStaffUser(user) && (
                 <div className="bg-purple-50 rounded-xl p-4">
                   <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2">
                     <span className="text-purple-600">★</span>

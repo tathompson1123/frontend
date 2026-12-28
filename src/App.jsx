@@ -9,6 +9,7 @@ import WebsiteEditorNew from './pages/WebsiteEditorNew';
 import PaymentPage from './pages/PaymentPage';
 import LeadMagnetPage from './pages/LeadMagnetPage';
 import EmployeeInvitePage from './pages/EmployeeInvitePage';
+import StaffInvitePage from './pages/StaffInvitePage';
 import EmployeePortalPage from './pages/EmployeePortalPage';
 import UnsubscribePage from './pages/UnsubscribePage';
 import WebsitePreview from './pages/WebsitePreview';
@@ -43,6 +44,7 @@ function App() {
         <Route path="/lead/:userId/:type" element={<LeadMagnetPage />} />
         <Route path="/preview" element={<WebsitePreview />} />
         <Route path="/employee-invite" element={<EmployeeInvitePage />} />
+        <Route path="/staff-invite" element={<StaffInvitePage />} />
         <Route path="/employee" element={<EmployeePortalPage />} />
         <Route path="/unsubscribe" element={<UnsubscribePage />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import OnboardingFlowBanner from '../components/dashboard/OnboardingFlowBanner';
+import { isStaffUser, canSeeTab, firstAllowedView } from '../utils/staffAccess';
 import OnboardingScreen, { isOnboardingComplete, ONBOARDING_STEPS } from '../components/dashboard/OnboardingScreen';
 import {
   Home,
@@ -167,7 +168,7 @@ export default function Dashboard() {
   };
   const [inOnboarding, setInOnboarding] = useState(() => {
     const u = JSON.parse(localStorage.getItem('user') || '{}');
-    return !!u.questionnaire_completed && !isOnboardingComplete();
+    return !u.isStaff && !!u.questionnaire_completed && !isOnboardingComplete();
   });
   const [justConnectedProcessor, setJustConnectedProcessor] = useState(null);
   // Limited-release Tools tab. The server decides — this only hides the entry point,
@@ -374,6 +375,21 @@ useEffect(() => {
   // Fetch initial data on mount
   useEffect(() => {
     const fetchInitialData = async () => {
+      // A team member's login can only read what their permissions allow, so load just the
+      // calendar's data — the rest would be refused (and isn't theirs to see anyway).
+      if (isStaffUser(JSON.parse(localStorage.getItem('user') || '{}'))) {
+        try {
+          const ok = (p) => authFetch(`${apiUrl}${p}`).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+          const [b, sv, em, hr] = await Promise.all([ok('/api/bookings'), ok('/api/services'), ok('/api/employees'), ok('/api/business-hours')]);
+          setBookings(b.bookings || []);
+          setServices(sv.services || []);
+          setEmployees(em.employees || []);
+          setBusinessHours(hr.hours || []);
+        } catch (error) {
+          console.error('Error fetching staff data:', error);
+        }
+        return;
+      }
       try {
         const [bookingsRes, servicesRes, employeesRes, hoursRes, websiteRes, googleBusinessRes, userProfileRes] = await Promise.all([
           authFetch(`${apiUrl}/api/bookings`),
@@ -535,6 +551,7 @@ useEffect(() => {
 
   useEffect(() => {
     let cancelled = false;
+    if (isStaffUser(user)) return undefined;
     (async () => {
       try {
         const res = await authFetch(`${apiUrl}/api/tools/access`);
@@ -546,12 +563,14 @@ useEffect(() => {
     return () => { cancelled = true; };
   }, []);
 
+  const isStaff = isStaffUser(user);
+  // Team members only see the tabs their permissions reach. (Server enforces it regardless.)
   const topMenuItems = [
     { id: 'overview', icon: Home, label: 'Overview' },
     { id: 'website', icon: Globe, label: 'Embed Website' },
     { id: 'booking-calendar', icon: Calendar, label: 'Booking Calendar' },
     { id: 'customers-leads', icon: Users, label: 'CRM' },
-  ];
+  ].filter(i => canSeeTab(user, i.id));
 
   const bottomMenuItems = [
     { id: 'business-settings', icon: Briefcase, label: 'Business Setup' },
@@ -559,7 +578,7 @@ useEffect(() => {
     { id: 'billing', icon: CreditCard, label: 'Billing' },
     { id: 'settings', icon: Settings, label: 'Settings' },
     { id: 'help', icon: HelpCircle, label: 'Help' },
-  ];
+  ].filter(i => canSeeTab(user, i.id));
 
   const proMenuItems = [
     { id: 'ai-agents', icon: Bot, label: 'AI Agents' },
@@ -570,6 +589,12 @@ useEffect(() => {
     // Only rendered for accounts with the flag on.
     ...(toolsEnabled ? [{ id: 'tools', icon: Truck, label: 'Tools' }] : []),
   ];
+
+  // A team member who lands on (or has saved) a tab they no longer have goes to their first one.
+  useEffect(() => {
+    if (isStaff && !canSeeTab(user, currentView)) setCurrentView(firstAllowedView(user));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStaff, currentView, user?.staff?.permissions]);
 
   // Auto-open Pro section when navigating to a Pro view
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -807,7 +832,8 @@ useEffect(() => {
             );
           })}
 
-          {/* PRO Section */}
+          {/* PRO Section (owner only) */}
+          {!isStaff && (
           <div className="pt-2">
             <button
               onClick={() => setProOpen(p => !p)}
@@ -847,6 +873,7 @@ useEffect(() => {
               </div>
             )}
           </div>
+          )}
 
           {bottomMenuItems.map((item) => {
             const Icon = item.icon;
@@ -960,7 +987,7 @@ useEffect(() => {
               );
             })()}
             </div>
-            {!user?.plan && (
+            {!isStaff && !user?.plan && (
               <button
                 onClick={() => requestViewChange('billing')}
                 className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-amber-500 to-yellow-500 text-white rounded-lg text-xs md:text-sm font-semibold hover:shadow-lg transition-all flex-shrink-0"
@@ -979,7 +1006,7 @@ useEffect(() => {
           `}</style>
 
           {/* Persistent guided onboarding banner (shows after onboarding, for reference) */}
-          <OnboardingFlowBanner setCurrentView={requestViewChange} />
+          {!isStaff && <OnboardingFlowBanner setCurrentView={requestViewChange} />}
 
           {renderCurrentView()}
         </div>
