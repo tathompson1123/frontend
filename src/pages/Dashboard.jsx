@@ -591,6 +591,29 @@ useEffect(() => {
     ...(toolsEnabled ? [{ id: 'tools', icon: Truck, label: 'Tools' }] : []),
   ];
 
+  // Team members: pull their current permissions from the server on load and whenever the
+  // tab regains focus, so a change the owner makes shows up without signing out and back in.
+  // (The server already enforces the live permissions; this only keeps the screen in step.)
+  useEffect(() => {
+    if (!isStaff) return undefined;
+    let stopped = false;
+    const refresh = async () => {
+      try {
+        const res = await authFetch(`${apiUrl}/api/staff-auth/me`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (stopped || !data.user) return;
+        const merged = { ...JSON.parse(localStorage.getItem('user') || '{}'), ...data.user };
+        localStorage.setItem('user', JSON.stringify(merged));
+        setUser(merged);
+      } catch { /* keep what we have */ }
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { stopped = true; window.removeEventListener('focus', refresh); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStaff]);
+
   // A team member who lands on (or has saved) a tab they no longer have goes to their first one.
   useEffect(() => {
     if (isStaff && !canSeeTab(user, currentView)) setCurrentView(firstAllowedView(user));
