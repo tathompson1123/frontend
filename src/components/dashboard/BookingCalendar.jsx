@@ -1185,8 +1185,8 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
         </div>
 
         {/* Desktop controls */}
-        <div className="hidden md:flex items-center justify-between mb-0 flex-shrink-0 p-6 pb-0">
-          <div className="flex items-center gap-4">
+        <div className="hidden md:flex items-center justify-between gap-x-4 gap-y-3 flex-wrap mb-0 flex-shrink-0 p-6 pb-0">
+          <div className="flex items-center gap-x-4 gap-y-2 flex-wrap min-w-0">
             <div className="relative" ref={datePickerRef}>
               <button
                 type="button"
@@ -1321,7 +1321,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-shrink-0">
             {canCreate && (
             <button
               type="button"
@@ -1329,7 +1329,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                 setBookingFormSnapshot(JSON.stringify(newBooking));
                 setShowCreateBookingModal(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-amber-600 text-white rounded-lg font-semibold hover:shadow-lg transition-all"
+              className="flex items-center gap-2 whitespace-nowrap px-4 py-2 bg-gradient-to-r from-blue-600 to-amber-600 text-white rounded-lg font-semibold hover:shadow-lg transition-all"
             >
               <Plus className="w-5 h-5" />
               Create Booking
