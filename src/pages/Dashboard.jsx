@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import OnboardingFlowBanner from '../components/dashboard/OnboardingFlowBanner';
-import { isStaffUser, canSeeTab, firstAllowedView } from '../utils/staffAccess';
+import { isStaffUser, canSeeTab, firstAllowedView, can } from '../utils/staffAccess';
+import StaffTimeClock from '../components/dashboard/StaffTimeClock';
 import OnboardingScreen, { isOnboardingComplete, ONBOARDING_STEPS } from '../components/dashboard/OnboardingScreen';
 import {
   Home,
@@ -607,7 +608,10 @@ useEffect(() => {
   // Content shared between onboarding and normal dashboard
   const renderCurrentView = () => (
     <>
-      {currentView === 'overview' && (
+      {currentView === 'overview' && isStaff && can(user, 'overview.time_clock') && (
+        <StaffTimeClock apiUrl={apiUrl} authFetch={authFetch} />
+      )}
+      {currentView === 'overview' && (!isStaff || can(user, 'overview.view')) && (
         <Overview
           bookings={bookings}
           services={services}
