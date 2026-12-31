@@ -416,6 +416,26 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
     })();
   }, []);
 
+  // Time-off chips for one YYYY-MM-DD, shown inside that day alongside its bookings.
+  const timeOffOn = (dateStr) => calTimeOff.filter(t =>
+    String(t.start_date).slice(0, 10) <= dateStr && String(t.end_date).slice(0, 10) >= dateStr);
+  const renderTimeOff = (dateStr, className = '') => {
+    const off = timeOffOn(dateStr);
+    if (off.length === 0) return null;
+    return (
+      <div className={`space-y-0.5 ${className}`}>
+        {off.map(t => {
+          const label = `${t.employee_name || 'Employee'} off${t.reason ? ` · ${t.reason}` : ''}`;
+          return (
+            <div key={t.id} title={label} className="truncate rounded bg-amber-100 text-amber-800 text-[11px] font-semibold px-1.5 py-0.5 text-left">
+              🌴 {label}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const handleCompleteBooking = async (bookingId) => {
     const target = allBookings.find(b => b.id === bookingId);
     if (target && !canEditB(target)) { showToast('You can only change bookings you created.', 'error'); return; }
@@ -1342,29 +1362,6 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
           </div>
         </div>
 
-        {/* Time-off strip for the current view (day / week / month). */}
-        {(() => {
-          const d = new Date(currentDate);
-          let rs, re;
-          if (calendarView === 'day') { rs = new Date(d); re = new Date(d); }
-          else if (calendarView === 'month') { rs = new Date(d.getFullYear(), d.getMonth(), 1); re = new Date(d.getFullYear(), d.getMonth() + 1, 0); }
-          else { rs = new Date(d); rs.setDate(d.getDate() - d.getDay()); re = new Date(rs); re.setDate(rs.getDate() + 6); }
-          const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-          const rangeStart = iso(rs), rangeEnd = iso(re);
-          const off = calTimeOff.filter(t => String(t.start_date).slice(0, 10) <= rangeEnd && String(t.end_date).slice(0, 10) >= rangeStart);
-          if (off.length === 0) return null;
-          const fmt = (x) => new Date(String(x).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-          return (
-            <div className="mx-3 mb-2 flex flex-wrap gap-2">
-              {off.map(t => (
-                <span key={t.id} className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full">
-                  🌴 {t.employee_name || 'Employee'} off {fmt(t.start_date)}{String(t.start_date).slice(0, 10) !== String(t.end_date).slice(0, 10) ? `–${fmt(t.end_date)}` : ''}{t.reason ? ` · ${t.reason}` : ''}
-                </span>
-              ))}
-            </div>
-          );
-        })()}
-
         {calendarView === 'week' && (
           <>
           {/* Mobile: vertical day-by-day agenda for the week */}
@@ -1382,6 +1379,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                     {base.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                     {isToday && <span className="ml-2 bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full normal-case">Today</span>}
                   </div>
+                  {renderTimeOff(dateStr, 'mb-2')}
                   {dayBookings.length === 0
                     ? <p className="text-xs text-gray-400 px-1 pb-2">No bookings</p>
                     : dayBookings.map(booking => (
@@ -1426,6 +1424,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                       }`}>
                         {date.getDate()}
                       </div>
+                      {renderTimeOff(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, 'mt-1 min-w-0')}
                     </div>
                   );
                 })}
@@ -1554,7 +1553,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
             const daysWithBookings = monthDays.map(day => {
               const dateStr = `${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
               return { day, dateStr, bookings: allBookings.filter(b => b.booking_date.split('T')[0] === dateStr).sort((a,b) => a.start_time.localeCompare(b.start_time)) };
-            }).filter(d => d.bookings.length > 0);
+            }).filter(d => d.bookings.length > 0 || timeOffOn(d.dateStr).length > 0);
             const today = new Date();
             return (
               <div className="md:hidden flex-1 overflow-y-auto p-3 space-y-4">
@@ -1563,7 +1562,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                     <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
                     <p className="text-sm">No bookings this month</p>
                   </div>
-                ) : daysWithBookings.map(({ day, bookings }) => {
+                ) : daysWithBookings.map(({ day, dateStr, bookings }) => {
                   const isToday = day.toDateString() === today.toDateString();
                   return (
                     <div key={day.toISOString()}>
@@ -1571,6 +1570,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                         {day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                         {isToday && <span className="ml-2 bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full normal-case">Today</span>}
                       </div>
+                      {renderTimeOff(dateStr, 'mb-2')}
                       {bookings.map(booking => (
                         <BookingCard key={booking.id} booking={booking} selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking} setBookingNotes={setBookingNotes} setShowBookingModal={setShowBookingModal} setEditingNotes={setEditingNotes} formatTime={formatTime} handleCompleteBooking={handleCompleteBooking} setIsEditingBooking={setIsEditingBooking} setEditingBookingId={setEditingBookingId} setNewBooking={setNewBooking} setShowCreateBookingModal={setShowCreateBookingModal} compact={false} />
                       ))}
@@ -1619,6 +1619,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                         {day.getDate()}
                       </div>
                       <div className="space-y-0.5">
+                        {renderTimeOff(dateStr)}
                         {dayBookings.slice(0, maxVisible).map(booking => {
                           const employee = employees?.find(emp => emp.id === booking.employee_id);
                           const employeeColor = employee?.color || '#3b82f6';
@@ -1677,6 +1678,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
             .sort((a, b) => a.start_time.localeCompare(b.start_time));
           return (
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {renderTimeOff(dateStr)}
               {dayBookings.length === 0 ? (
                 <div className="p-8 text-center text-gray-500">
                   <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
