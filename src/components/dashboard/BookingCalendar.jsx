@@ -119,7 +119,8 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
   const [sendUpdateEmail, setSendUpdateEmail] = useState(false);
   const [serviceTab, setServiceTab] = useState('main');
   // mainServices / additionalServices are the unified per-line model: each entry is
-  // { id, price, priceTouched, description }. price is a string (user-typed) that
+  // { id, name, price, priceTouched, description }. name starts as the catalog name and
+  // can be renamed for this booking. price is a string (user-typed) that
   // auto-fills from the service's catalog price unless the user edits it
   // (priceTouched=true); description auto-fills from the service's default preset and
   // is what lands on the invoice line. Service catalog rows are never affected by
@@ -187,7 +188,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
   // it untouched lets the submit step omit the field entirely, and the backend fills in
   // the service's default preset. Without that flag, an early-opened form would save a
   // blank description over a perfectly good default.
-  const buildServiceLine = (serviceId, priceOverride, description) => {
+  const buildServiceLine = (serviceId, priceOverride, description, name) => {
     const svc = services.find(s => s.id == serviceId);
     const listed = svc ? parseFloat(svc.price) : 0;
     const hasOverride = priceOverride !== undefined && priceOverride !== null && priceOverride !== '';
@@ -199,6 +200,7 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
     const isStored = description !== undefined && description !== null;
     return {
       id: Number(serviceId),
+      name: name || svc?.name || '',
       price,
       priceTouched: isCustom,
       description: isStored ? String(description) : defaultDescriptionFor(serviceId),
@@ -637,6 +639,8 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
     // before they arrive would otherwise save a blank over a good default.
     const toWire = (line) => {
       const wire = { id: line.id, price: linePriceForApi(line) };
+      // A cleared name falls back to the catalog name.
+      wire.name = line.name.trim() || services.find(s => s.id == line.id)?.name;
       if (line.descriptionTouched) wire.description = line.description || '';
       return wire;
     };
@@ -934,9 +938,9 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                   // they predate add-on splitting; the user can re-categorize on save.
                   const items = booking.items || [];
                   const mains = items.filter(i => !i.is_addon)
-                    .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? ''));
+                    .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? '', i.service_name));
                   const addons = items.filter(i => i.is_addon)
-                    .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? ''));
+                    .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? '', i.service_name));
                   const editForm = {
                     customerId: booking.customer_id,
                     customerName: booking.customer_name,
@@ -1735,9 +1739,9 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                     // is_addon=true go in the Additional Services tab, the rest are mains.
                     const items = selectedBooking.items || [];
                     const mains = items.filter(i => !i.is_addon)
-                      .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? ''));
+                      .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? '', i.service_name));
                     const addons = items.filter(i => i.is_addon)
-                      .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? ''));
+                      .map(i => buildServiceLine(i.service_id, i.price ?? i.service_price, i.description ?? '', i.service_name));
                     const editForm = {
                       customerId: selectedBooking.customer_id,
                       customerName: selectedBooking.customer_name,
@@ -2526,8 +2530,16 @@ export default function BookingCalendar({ apiUrl, user, services, employees, aut
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <h4 className="font-semibold text-gray-900 mb-1">{svc?.name || 'Service'}</h4>
+                              <div className="flex-1 min-w-0">
+                                <input
+                                  type="text"
+                                  value={line.name}
+                                  onChange={(e) => updateLine({ name: e.target.value })}
+                                  placeholder={svc?.name || 'Service name'}
+                                  maxLength={255}
+                                  aria-label="Service name for this booking"
+                                  className="w-full font-semibold text-gray-900 mb-1 px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                                />
                                 <div className="text-sm text-gray-600 mb-3">Duration: {svc?.duration_hours || 0}h</div>
                               </div>
                               <button
